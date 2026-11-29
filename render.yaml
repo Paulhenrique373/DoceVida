@@ -1,0 +1,30 @@
+# Blueprint da Render: site + servidor em um único serviço, com disco para o banco de pedidos.
+services:
+  - type: web
+    name: docevida
+    runtime: node
+    plan: starter            # disco persistente exige plano pago (confira o valor atual no site da Render)
+    buildCommand: npm install --legacy-peer-deps --include=dev && npm --prefix server install --omit=dev && npm run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    disk:
+      name: docevida-dados
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_PATH
+        value: /var/data/docevida.db
+      - key: ORDER_TOKEN_SECRET
+        generateValue: true
+      - key: DELIVERY_FEE_CENTS
+        sync: false           # opcional: taxa de entrega em centavos (800 = R$ 8,00)
+      - key: ADMIN_BOOTSTRAP_USERNAME
+        sync: false
+      - key: ADMIN_BOOTSTRAP_PASSWORD
+        sync: false

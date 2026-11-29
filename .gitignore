@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+server/data/.dev-secret
+node_modules/
+build/
+node_modules
+build
+.env
+
+# Credenciais privadas do Firebase
+/server/secrets/
