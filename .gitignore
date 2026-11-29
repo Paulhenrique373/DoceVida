@@ -1,0 +1,10 @@
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3node_modules
+build
+.env
+
+# Credenciais privadas do Firebase
+/server/secrets/
