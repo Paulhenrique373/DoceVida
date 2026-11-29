@@ -3,7 +3,7 @@
    DOCES MATCH — visual "confeitaria arcade"
    Tema claro (padrão) e tema noite (.dm-night) usam as mesmas variáveis.
    ============================================================ */
-.dm-page {
+.dm-page, .dm-end-portal {
   --ink: #3a2219; --ink-soft: #8a6b55;
   --card: rgba(255, 255, 255, .93); --card-edge: rgba(255, 255, 255, .95);
   --pill: #fff; --line: #ecd9c2;
@@ -505,7 +505,7 @@
    DOCEVIDA — acabamento premium: confeitaria mágica
    Camada visual não altera o motor, as regras ou os componentes.
    ============================================================ */
-.dm-page {
+.dm-page, .dm-end-portal {
   --ink: #3b1634;
   --ink-soft: #79556f;
   --card: rgba(255, 250, 247, .96);
@@ -671,3 +671,13 @@
   .dm-game-bottom { flex-wrap:wrap; justify-content:center; }
   .dm-reward-choices { gap:6px; }
 }
+
+/* Modal de fim de fase: sobre a tela inteira (portal no body), com rolagem própria se o conteúdo for alto */
+.dm-end-portal { color: var(--ink); font-family: 'Nunito', system-ui, sans-serif; }
+.dm-end-portal *, .dm-end-portal *::before, .dm-end-portal *::after { box-sizing: border-box; }
+.dm-end-portal button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.dm-end-portal .dm-end-overlay {
+  position: fixed; inset: 0; z-index: 2000; display: flex; align-items: flex-start; justify-content: center;
+  padding: 16px 14px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 0;
+}
+.dm-end-portal .dm-end-card { margin: auto; max-height: none; }

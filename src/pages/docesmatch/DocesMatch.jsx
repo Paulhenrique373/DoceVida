@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Award, Coins, Heart, Lightbulb, RotateCcw, ShoppingBag, Sparkles, Trophy, Zap } from "lucide-react";
 import "./DocesMatch.css";
@@ -118,6 +119,13 @@ export default function DocesMatch() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ level, coins, totalCoins, best, unlocked, inventory, owned, theme, totalMatches }));
   }, [level, coins, totalCoins, best, unlocked, inventory, owned, theme, totalMatches]);
+
+  useEffect(() => {
+    if (!gameOver) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [gameOver]);
 
   const award = (id) => setUnlocked((current) => (current.includes(id) ? current : [...current, id]));
 
@@ -360,7 +368,9 @@ export default function DocesMatch() {
               <button disabled={!inventory.extraMoves || gameOver} onClick={() => usePower("extraMoves")} title="Usar +3 movimentos">👟 <span>+3</span><i>{inventory.extraMoves || 0}</i></button>
               <button disabled={!inventory.rainbow || gameOver} onClick={() => usePower("rainbow")} title="Usar doce arco-íris">🌈 <i>{inventory.rainbow || 0}</i></button>
             </div></div>
-            {gameOver && <div className="dm-end-overlay"><div className="dm-end-card">
+            {gameOver && createPortal(
+              <div className={`dm-end-portal ${theme === "night" ? "dm-night" : ""}`}>
+            <div className="dm-end-overlay" role="dialog" aria-modal="true" aria-label={won ? "Fase concluída" : "Fim de jogo"}><div className="dm-end-card">
               {won && <div className="dm-confetti" aria-hidden="true">{CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, animationDelay: `${c.delay}s`, width: c.size, height: c.size * 1.6, background: c.color }} />)}</div>}
               <div className="dm-end-emoji">{won ? "🏆" : "🍪"}</div>
               <h3>{won ? "Fase concluída!" : "Fim de jogo!"}</h3>
@@ -368,7 +378,10 @@ export default function DocesMatch() {
               <p>{won ? "1 moeda a mais por cada jogada que sobrou." : "Quase lá! Tente outra vez."}</p>
               {won && level >= REWARD_MIN_LEVEL && <RewardClaim level={level} />}
               <button className="dm-primary" onClick={() => startLevel(won ? level + 1 : level)}>{won ? "PRÓXIMA FASE" : "TENTAR NOVAMENTE"} →</button>
-            </div></div>}
+            </div></div>
+              </div>,
+              document.body
+            )}
           </div>
           <aside className="dm-side-panel">
             <div className="dm-side-card"><span className="dm-side-icon">🎯</span><h3>COMO JOGAR</h3><ol><li>Arraste um doce para o vizinho ou toque em um e depois no outro.</li><li>Combine 3 ou mais iguais.</li><li>Combinações em cadeia valem mais: x2, x3...</li><li>Travou? Use a lâmpada para ver uma dica.</li></ol></div>
