@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { IS_DEMO, request } from "@/lib/api";
-import { clearReward, getSavedReward, saveReward } from "@/lib/reward";
+import { clearReward, saveReward } from "@/lib/reward";
 
 const CHOICES = [
     { id: "discount", emoji: "💸", title: "10% de desconto", detail: "nos doces do seu pedido" },
@@ -21,7 +21,9 @@ const fmtDate = (iso) => new Date(iso).toLocaleDateString("pt-BR");
 
 // Prêmio por concluir a fase 5: o cliente escolhe desconto ou pelúcia e recebe um cupom (gerado pelo servidor).
 export default function RewardClaim({ level }) {
-    const [saved, setSaved] = useState(getSavedReward);
+    // Sempre começa mostrando as duas opções ao vencer a fase, mesmo que este aparelho já tenha um cupom guardado.
+    // Quem já resgatou digita o mesmo telefone e o servidor devolve o mesmo prêmio (sem criar outro).
+    const [saved, setSaved] = useState(null);
     const [choice, setChoice] = useState("discount");
     const [phone, setPhone] = useState("");
     const [busy, setBusy] = useState(false);
