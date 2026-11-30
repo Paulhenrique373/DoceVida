@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, Award, Coins, Heart, Lightbulb, RotateCcw, ShoppingBag, Sparkles, Trophy, Zap } from "lucide-react";
 import "./DocesMatch.css";
 import RewardClaim, { REWARD_MIN_LEVEL } from "./RewardClaim";
+import { getSavedReward } from "@/lib/reward";
 import Board from "./Board";
 import {
   INTRO_MS, boardFromTiles, centerOf, dropTiles, fallSeconds, markDying, retypeTiles, settleTiles, swapTiles, tilesFromBoard,
@@ -82,6 +83,9 @@ export default function DocesMatch() {
   const [busy, setBusy] = useState(true); // libera quando a entrada das peças termina
   const [gameOver, setGameOver] = useState(false);
   const [won, setWon] = useState(false);
+  // Já concluiu a fase do prêmio alguma vez? (guardado no aparelho; quem já passou da fase 5, ou já fez 1100+ pontos nela, também conta)
+  const [prizeWon, setPrizeWon] = useState(Boolean(saved.prizeWon) || Number(saved.level) > REWARD_MIN_LEVEL || (Number(saved.level) >= REWARD_MIN_LEVEL && Number(saved.best) >= goalForLevel(REWARD_MIN_LEVEL)));
+  const [showPrize, setShowPrize] = useState(false);
   const [reward, setReward] = useState(0);
   const [theme, setTheme] = useState(saved.theme === "night" ? "night" : "day");
   const [totalMatches, setTotalMatches] = useState(Number(saved.totalMatches) || 0);
@@ -117,15 +121,15 @@ export default function DocesMatch() {
   const progress = Math.min(100, Math.round((score / goal) * 100));
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ level, coins, totalCoins, best, unlocked, inventory, owned, theme, totalMatches }));
-  }, [level, coins, totalCoins, best, unlocked, inventory, owned, theme, totalMatches]);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ level, coins, totalCoins, best, unlocked, inventory, owned, theme, totalMatches, prizeWon }));
+  }, [level, coins, totalCoins, best, unlocked, inventory, owned, theme, totalMatches, prizeWon]);
 
   useEffect(() => {
-    if (!gameOver) return undefined;
+    if (!gameOver && !showPrize) return undefined;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
-  }, [gameOver]);
+  }, [gameOver, showPrize]);
 
   const award = (id) => setUnlocked((current) => (current.includes(id) ? current : [...current, id]));
 
@@ -141,6 +145,7 @@ export default function DocesMatch() {
     if (newScore >= goal) {
       const bonus = levelReward(level, remainingMoves);
       setWon(true); setGameOver(true); setReward(bonus);
+      if (level >= REWARD_MIN_LEVEL) setPrizeWon(true);
       setMessage("Fase concluída! Você é um talento da confeitaria!");
       setBest((b) => Math.max(b, newScore));
       setCoins((c) => c + bonus); setTotalCoins((c) => c + bonus);
@@ -346,6 +351,7 @@ export default function DocesMatch() {
                   ? <div><b>Prêmio liberado!</b> Conclua esta fase e escolha: 10% de desconto ou 1 pelúcia.</div>
                   : <div><b>Chegue na fase {REWARD_MIN_LEVEL}</b> e ganhe 10% de desconto ou 1 pelúcia na DoceVida!</div>}
               </div>
+              {level >= REWARD_MIN_LEVEL && <button type="button" onClick={() => setShowPrize(true)} data-testid="game-see-reward" style={{ marginTop: 10, width: "100%", padding: "11px 14px", borderRadius: 14, border: "2px solid rgba(60,120,60,.35)", background: "#fff", color: "#2f6b3a", fontWeight: 900, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>🎁 VER MINHA RECOMPENSA</button>}
               {level < REWARD_MIN_LEVEL && <><div className="dm-prize-bar" role="progressbar" aria-valuemin={0} aria-valuemax={REWARD_MIN_LEVEL} aria-valuenow={level - 1}><div style={{ width: `${Math.min(100, ((level - 1) / REWARD_MIN_LEVEL) * 100)}%` }} /></div><small>Você está na fase {level} de {REWARD_MIN_LEVEL}</small></>}
             </div>
             <div className="dm-level-row">
@@ -379,6 +385,21 @@ export default function DocesMatch() {
               {won && level >= REWARD_MIN_LEVEL && <RewardClaim level={level} />}
               <button className="dm-primary" onClick={() => startLevel(won ? level + 1 : level)}>{won ? "PRÓXIMA FASE" : "TENTAR NOVAMENTE"} →</button>
             </div></div>
+              </div>,
+              document.body
+            )}
+            {showPrize && createPortal(
+              <div className={`dm-end-portal ${theme === "night" ? "dm-night" : ""}`}>
+                <div className="dm-end-overlay" role="dialog" aria-modal="true" aria-label="Minha recompensa" data-testid="game-reward-panel" onClick={(e) => { if (e.target === e.currentTarget) setShowPrize(false); }}>
+                  <div className="dm-end-card">
+                    <div className="dm-end-emoji">🎁</div>
+                    <h3>Minha recompensa</h3>
+                    {getSavedReward() || prizeWon
+                      ? <RewardClaim level={Math.max(level, REWARD_MIN_LEVEL)} showSaved />
+                      : <p data-testid="game-reward-locked">Vença a <b>fase {REWARD_MIN_LEVEL}</b> para liberar seu prêmio: 10% de desconto ou 1 pelúcia. Você está na fase {level}!</p>}
+                    <button className="dm-primary" onClick={() => setShowPrize(false)} data-testid="game-reward-close">FECHAR</button>
+                  </div>
+                </div>
               </div>,
               document.body
             )}

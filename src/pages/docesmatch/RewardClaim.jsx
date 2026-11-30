@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { IS_DEMO, request } from "@/lib/api";
-import { clearReward, saveReward } from "@/lib/reward";
+import { clearReward, getSavedReward, saveReward } from "@/lib/reward";
 
 const CHOICES = [
     { id: "discount", emoji: "💸", title: "10% de desconto", detail: "nos doces do seu pedido" },
@@ -20,10 +20,12 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("pt-BR");
 
 // Prêmio por concluir a fase 5: o cliente escolhe desconto ou pelúcia e recebe um cupom (gerado pelo servidor).
-export default function RewardClaim({ level }) {
-    // Sempre começa mostrando as duas opções ao vencer a fase, mesmo que este aparelho já tenha um cupom guardado.
+export default function RewardClaim({ level, showSaved = false }) {
+    // Ao vencer a fase, mostra sempre as duas opções (mesmo que este aparelho já tenha um cupom guardado).
     // Quem já resgatou digita o mesmo telefone e o servidor devolve o mesmo prêmio (sem criar outro).
-    const [saved, setSaved] = useState(null);
+    // No botão "Ver minha recompensa" (showSaved) mostra primeiro o código que já está guardado.
+    const [saved, setSaved] = useState(() => (showSaved ? getSavedReward() : null));
+    const [copied, setCopied] = useState(false);
     const [choice, setChoice] = useState("discount");
     const [phone, setPhone] = useState("");
     const [busy, setBusy] = useState(false);
@@ -62,14 +64,31 @@ export default function RewardClaim({ level }) {
         setError("");
     };
 
+    const copyCode = async () => {
+        try {
+            await navigator.clipboard.writeText(saved.code);
+        } catch {
+            // navegadores antigos: copia por um campo temporário
+            const t = document.createElement("textarea");
+            t.value = saved.code; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+            document.body.appendChild(t); t.select();
+            try { document.execCommand("copy"); } catch { /* sem cópia automática */ }
+            document.body.removeChild(t);
+        }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+    };
+
     if (saved) {
         const plush = saved.kind === "plush";
+        const expired = saved.expiresAt && new Date(saved.expiresAt).getTime() < Date.now();
         return (
             <div className="dm-reward" data-testid="reward-ready">
                 <strong>{plush ? "🧸 A Tati é sua! Sua mini pelúcia está garantida!" : "💸 Seu desconto de 10% está garantido!"}</strong>
-                <code className="dm-reward-code">{saved.code}</code>
+                <code className="dm-reward-code" data-testid="reward-code">{saved.code}</code>
+                <button type="button" className="dm-reward-link" onClick={copyCode} data-testid="reward-copy" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", fontWeight: 800 }}>{copied ? "✓ Código copiado!" : "📋 Copiar código"}</button>
                 {already && <span>Este telefone já tinha um prêmio resgatado: aqui está o seu código.</span>}
-                <span>Vale até {fmtDate(saved.expiresAt)}, uma vez só. Digite o código no campo “Cupom do jogo” ao finalizar o pedido.</span>
+                <span>{expired ? `Este cupom venceu em ${fmtDate(saved.expiresAt)}.` : `Vale até ${fmtDate(saved.expiresAt)}, uma vez só.`} Ao finalizar o pedido, cole o código no campo “Cupom do jogo” (ou toque em “Usar meu prêmio do jogo”).</span>
                 <Link to="/produtos" className="dm-reward-link">Ir para os produtos →</Link>
                 <button type="button" className="dm-reward-link" onClick={useAnotherPhone} data-testid="reward-other-phone" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", fontSize: 12 }}>Não é seu? Resgatar com outro telefone</button>
             </div>
