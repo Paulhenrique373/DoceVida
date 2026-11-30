@@ -183,9 +183,19 @@ export default function OrderModal() {
                 setSubmitError({ message: err.message });
             } else if (err.code === "coupon_invalid") {
                 clearIdempotencyKey();
-                setErrors({ cupom: err.message });
+                // Cupom que não existe mais, venceu ou já foi usado: tira do campo e da memória do aparelho,
+                // para a pessoa não ficar presa nele, e explica como pegar o código certo.
+                const gone = /não encontrado|venceu|já foi usado/i.test(err.message || "");
+                let msg = err.message;
+                if (gone) {
+                    clearReward(); setSavedReward(null); setCupom("");
+                    msg = /não encontrado/i.test(msg)
+                        ? "Esse cupom não existe mais. Abra o jogo, toque em “Ver minha recompensa” e use o código que aparecer, ou finalize sem cupom."
+                        : `${msg} Você pode finalizar sem cupom.`;
+                }
+                setErrors({ cupom: msg });
                 setStep("form");
-                setSubmitError({ message: err.message });
+                setSubmitError({ message: msg });
             } else if (err.status === 409 && err.code === "idempotency_conflict") {
                 clearIdempotencyKey();
                 setSubmitError({ message: "Não foi possível enviar. Toque em tentar novamente.", retry: true });
