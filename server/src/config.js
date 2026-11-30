@@ -57,12 +57,13 @@ function loadConfig(env = process.env, overrides = {}) {
       ? overrides.deliveryFeeCents
       : int(env.DELIVERY_FEE_CENTS, 'DELIVERY_FEE_CENTS', { min: 0, max: 100000, fallback: null }),
     sessionTtlMs: int(env.SESSION_TTL_HOURS, 'SESSION_TTL_HOURS', { min: 1, max: 168, fallback: 12 }) * 3600 * 1000,
-    trustProxy: env.TRUST_PROXY === '1',
+    // Na Render (variável RENDER=true) o site fica atrás de um proxy: sem isso todos os jogadores pareceriam ter o mesmo IP.
+    trustProxy: env.TRUST_PROXY === '1' || env.RENDER === 'true',
     frontendDir: overrides.frontendDir ?? path.resolve(root, '..', 'build'),
     fulfillment: { retirada: true, entrega: true },
     rateLimits: overrides.rateLimits || (production
-      ? { orderCreate: 10, orderLookup: 30, login: 10, windowMs: 15 * 60 * 1000 }
-      : { orderCreate: 200, orderLookup: 300, login: 50, windowMs: 15 * 60 * 1000 }), // testes locais não esbarram no limite
+      ? { orderCreate: 10, rewardClaim: 60, orderLookup: 30, login: 10, windowMs: 15 * 60 * 1000 }
+      : { orderCreate: 200, rewardClaim: 200, orderLookup: 300, login: 50, windowMs: 15 * 60 * 1000 }), // testes locais não esbarram no limite
     schedule: overrides.schedule || {},
     now: overrides.now || null,
     silent: Boolean(overrides.silent),

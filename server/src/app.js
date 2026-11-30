@@ -108,7 +108,7 @@ function createApp(db, config) {
   }));
 
   // Prêmio do jogo: o cliente escolhe entre desconto e pelúcia; o servidor gera um cupom único por telefone.
-  app.post('/api/game/reward', limiter(config.rateLimits.orderCreate, 'Muitas tentativas. Aguarde alguns minutos.'), asyncWrap((req, res) => {
+  app.post('/api/game/reward', limiter(config.rateLimits.rewardClaim ?? config.rateLimits.orderCreate, 'Muitas tentativas. Aguarde alguns minutos.'), asyncWrap((req, res) => {
     const { reward, alreadyClaimed } = rewards.claim(req.body);
     res.status(alreadyClaimed ? 200 : 201).json({ reward, alreadyClaimed });
   }));
