@@ -1,6 +1,8 @@
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { execFile, execFileSync } = require('child_process');
 
 // Usa o better-sqlite3 quando ele estiver instalado; se não der para compilá-lo (ex.: Termux/Android),
 // usa o SQLite que já vem dentro do Node (node:sqlite, Node 22.5+), com a mesma interface.
@@ -142,7 +144,7 @@ CREATE TABLE IF NOT EXISTS rewards (
 );
 `;
 
-function openDatabase(file) {
+function openDatabaseRaw(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   if (file !== ':memory:') db.pragma('journal_mode = WAL');
@@ -170,6 +172,86 @@ function seedCatalog(db) {
   const insert = db.prepare('INSERT OR IGNORE INTO products (id, name, price_cents, available, updated_at) VALUES (?, ?, ?, 1, ?)');
   const now = new Date().toISOString();
   db.transaction(() => seed.forEach((p) => insert.run(p.id, p.name, Number.isInteger(p.priceCents) ? p.priceCents : null, now)))();
+}
+
+// ---------- Cópia de segurança no Firestore (só liga quando FIREBASE_SERVICE_ACCOUNT existe) ----------
+// Na Render gratuita o disco é apagado quando o site dorme/atualiza. Então: ao ligar, baixa a última cópia;
+// depois, a cada mudança no banco, envia uma cópia nova (e uma última ao desligar).
+const BACKUP_SCRIPT = path.join(__dirname, 'backup.js');
+const SAVE_EVERY_MS = Number(process.env.DV_BACKUP_INTERVAL_MS) || 8000;
+const sqlQuote = (p) => p.replace(/'/g, "''");
+const totalChanges = (db) => db.prepare('SELECT total_changes() AS n').get().n;
+
+function openDatabase(file) {
+  const state = { configured: false, enabled: false, restored: null, lastSave: null, lastError: null };
+  if (file !== ':memory:' && (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim()) {
+    state.configured = true;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      execFileSync(process.execPath, [BACKUP_SCRIPT, 'restore', file], { timeout: 60000, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+      state.enabled = true; state.restored = true;
+      console.log('Backup: banco restaurado do Firestore.');
+    } catch (e) {
+      if (e.status === 10) {
+        state.enabled = true; state.restored = false;
+        console.log('Backup: ainda não existe cópia no Firestore (primeira vez); começando um banco novo.');
+      } else {
+        // Por segurança NÃO envia cópias nesta execução: um banco vazio não pode sobrescrever a cópia boa.
+        state.lastError = String(e.stderr || e.message).trim().slice(0, 300);
+        console.error(`Backup DESLIGADO nesta execução (falha ao restaurar): ${state.lastError}`);
+      }
+    }
+  }
+  const db = openDatabaseRaw(file);
+  if (state.enabled) attachBackup(db, state);
+  db.backupStatus = () => ({ configured: state.configured, enabled: state.enabled, restored: state.restored, lastSave: state.lastSave, problem: Boolean(state.lastError) });
+  return db;
+}
+
+function attachBackup(db, state) {
+  let lastSaved = totalChanges(db);
+  let inFlight = false;
+  const snapshot = () => {
+    const tmp = path.join(os.tmpdir(), `dv-snap-${process.pid}-${Date.now()}.db`);
+    db.exec(`VACUUM INTO '${sqlQuote(tmp)}'`);
+    return tmp;
+  };
+  const tick = () => {
+    if (inFlight) return;
+    const n = totalChanges(db);
+    if (n === lastSaved) return;
+    let tmp;
+    try { tmp = snapshot(); } catch (e) { state.lastError = e.message; return; }
+    inFlight = true;
+    execFile(process.execPath, [BACKUP_SCRIPT, 'save', tmp, String(Date.now())], { timeout: 90000, env: process.env }, (err, out, errOut) => {
+      inFlight = false;
+      fs.rmSync(tmp, { force: true });
+      if (err) {
+        state.lastError = String(errOut || err.message).trim().slice(0, 300);
+        console.error(`Backup: falha ao salvar: ${state.lastError}`);
+      } else {
+        lastSaved = n; state.lastSave = new Date().toISOString(); state.lastError = null;
+      }
+    });
+  };
+  const timer = setInterval(tick, SAVE_EVERY_MS);
+  timer.unref();
+  const realClose = db.close.bind(db);
+  db.close = () => {
+    clearInterval(timer);
+    try {
+      if (totalChanges(db) !== lastSaved) {
+        const tmp = snapshot();
+        try {
+          execFileSync(process.execPath, [BACKUP_SCRIPT, 'save', tmp, String(Date.now())], { timeout: 25000, env: process.env, stdio: 'ignore' });
+          state.lastSave = new Date().toISOString();
+        } finally { fs.rmSync(tmp, { force: true }); }
+      }
+    } catch (e) {
+      console.error(`Backup: não consegui salvar ao desligar: ${e.message}`);
+    }
+    return realClose();
+  };
 }
 
 module.exports = { openDatabase, Database };

@@ -81,7 +81,7 @@ function createApp(db, config) {
   // ---------- Público ----------
   app.get('/api/health', asyncWrap((req, res) => {
     db.prepare('SELECT 1').get();
-    res.json({ ok: true });
+    res.json({ ok: true, ...(typeof db.backupStatus === 'function' ? { backup: db.backupStatus() } : {}) });
   }));
 
   app.get('/api/catalog', asyncWrap((req, res) => {
