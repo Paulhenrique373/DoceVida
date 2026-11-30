@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { IS_DEMO, request } from "@/lib/api";
-import { getSavedReward, saveReward } from "@/lib/reward";
+import { clearReward, getSavedReward, saveReward } from "@/lib/reward";
 
 const CHOICES = [
     { id: "discount", emoji: "💸", title: "10% de desconto", detail: "nos doces do seu pedido" },
@@ -10,6 +10,12 @@ const CHOICES = [
 
 // Fase necessária para o prêmio. No link de teste (build de demonstração) o prêmio aparece já na fase 1.
 export const REWARD_MIN_LEVEL = IS_DEMO ? 1 : 5;
+
+// Falhas passageiras (internet oscilando, servidor acordando, muita gente ao mesmo tempo): tenta de novo sozinho.
+// É seguro repetir: o servidor entrega no máximo um prêmio por telefone.
+const MAX_TRIES = 3;
+const retryable = (err) => Boolean(err?.uncertain) || [502, 503, 504].includes(err?.status);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString("pt-BR");
 
@@ -20,19 +26,38 @@ export default function RewardClaim({ level }) {
     const [phone, setPhone] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [already, setAlready] = useState(false);
 
     const claim = async () => {
+        if (busy) return;
         setBusy(true);
         setError("");
-        try {
-            const data = await request("/api/game/reward", { method: "POST", body: { phone, level, choice } });
-            saveReward(data.reward);
-            setSaved(data.reward);
-        } catch (err) {
-            setError(err.fields?.phone || err.fields?.choice || err.message);
-        } finally {
-            setBusy(false);
+        let lastError;
+        for (let attempt = 1; attempt <= MAX_TRIES; attempt += 1) {
+            try {
+                const data = await request("/api/game/reward", { method: "POST", body: { phone, level, choice }, timeoutMs: 25000 });
+                saveReward(data.reward);
+                setAlready(Boolean(data.alreadyClaimed));
+                setSaved(data.reward);
+                setBusy(false);
+                return;
+            } catch (err) {
+                lastError = err;
+                if (!retryable(err) || attempt === MAX_TRIES) break;
+                await wait(1500 * attempt);
+            }
         }
+        setError(lastError?.fields?.phone || lastError?.fields?.choice || lastError?.message || "Não foi possível gerar o prêmio. Tente de novo.");
+        setBusy(false);
+    };
+
+    // Celular compartilhado (ou teste): deixa outra pessoa resgatar o prêmio dela, com o próprio telefone.
+    const useAnotherPhone = () => {
+        clearReward();
+        setSaved(null);
+        setAlready(false);
+        setPhone("");
+        setError("");
     };
 
     if (saved) {
@@ -41,8 +66,10 @@ export default function RewardClaim({ level }) {
             <div className="dm-reward" data-testid="reward-ready">
                 <strong>{plush ? "🧸 A Tati é sua! Sua mini pelúcia está garantida!" : "💸 Seu desconto de 10% está garantido!"}</strong>
                 <code className="dm-reward-code">{saved.code}</code>
+                {already && <span>Este telefone já tinha um prêmio resgatado: aqui está o seu código.</span>}
                 <span>Vale até {fmtDate(saved.expiresAt)}, uma vez só. Digite o código no campo “Cupom do jogo” ao finalizar o pedido.</span>
                 <Link to="/produtos" className="dm-reward-link">Ir para os produtos →</Link>
+                <button type="button" className="dm-reward-link" onClick={useAnotherPhone} data-testid="reward-other-phone" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", fontSize: 12 }}>Não é seu? Resgatar com outro telefone</button>
             </div>
         );
     }
